@@ -347,16 +347,31 @@ export function App() {
     [sendWs, status]
   );
 
-  const statusLabel =
+  const uiPhase: 'ready' | 'connecting' | 'listening' | 'speaking' | 'confirmed' | 'test' =
     status === 'connecting'
-      ? 'Connecting to Uncle...'
+      ? 'connecting'
       : status === 'active'
         ? sessionMode === 'text'
-          ? 'Active — Typed Test Mode'
+          ? 'test'
           : uncleSpeaking
-            ? 'Active — Uncle is speaking (mic paused)'
-            : 'Active — Listening'
-        : 'Disconnected — Ready';
+            ? 'speaking'
+            : 'listening'
+        : confirmedOrder
+          ? 'confirmed'
+          : 'ready';
+
+  const statusLabel =
+    uiPhase === 'connecting'
+      ? 'Connecting to Uncle...'
+      : uiPhase === 'speaking'
+        ? 'Uncle is speaking (mic paused)'
+        : uiPhase === 'listening'
+          ? 'Listening to you...'
+          : uiPhase === 'test'
+            ? 'Typed test mode — ready'
+            : uiPhase === 'confirmed'
+              ? 'Order confirmed'
+              : 'Ready to order';
 
   return (
     <div className="app-shell">
@@ -389,10 +404,27 @@ export function App() {
             </button>
           </div>
 
-          <div className={`status-pill status-${status}`} data-testid="session-status">
-            <span className="status-dot" />
+          <div
+            className={`status-pill status-${status} phase-${uiPhase}`}
+            data-testid="session-status"
+          >
+            {uiPhase === 'listening' ? (
+              <span className="mic-indicator" aria-hidden="true">
+                <span className="mic-ring" />
+                <span className="mic-core" />
+              </span>
+            ) : uiPhase === 'speaking' ? (
+              <span className="voice-bars" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+                <span />
+              </span>
+            ) : (
+              <span className="status-dot" />
+            )}
             <span>{statusLabel}</span>
-            {connectedModel && status === 'active' && (
+            {isTestMode && connectedModel && status === 'active' && (
               <span className="status-model">({connectedModel})</span>
             )}
           </div>

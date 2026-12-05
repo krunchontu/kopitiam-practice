@@ -20,7 +20,10 @@ export function TranscriptPanel({ entries }: TranscriptPanelProps) {
   return (
     <section className="transcript-panel" aria-label="Live transcript">
       <h2 className="panel-heading">Live Transcript</h2>
-      <div className="transcript-list" data-testid="transcript-list">
+      <div
+        className={`transcript-list ${entries.length === 0 ? 'transcript-list-empty' : ''}`}
+        data-testid="transcript-list"
+      >
         {entries.length === 0 ? (
           <p className="transcript-empty">
             Press <strong>Talk to Uncle</strong> to start your kopitiam order.
