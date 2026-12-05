@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { GoogleGenAI } from '@google/genai';
 import express from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -20,6 +21,70 @@ app.get('/api/health', (_req, res) => {
     apiKeyConfigured: Boolean(GEMINI_API_KEY),
     configuredModel: process.env.GEMINI_LIVE_MODEL || 'auto',
   });
+});
+
+// Mint a Genie 4 live interaction + short-lived ephemeral auth token server-side
+// so GEMINI_API_KEY is never exposed to browser clients.
+app.post('/api/genie-session', async (_req, res) => {
+  if (!GEMINI_API_KEY) {
+    res.status(500).json({ error: 'Server is missing GEMINI_API_KEY.' });
+    return;
+  }
+
+  const serverAi = new GoogleGenAI({
+    apiKey: GEMINI_API_KEY,
+    apiVersion: 'v1beta',
+  });
+
+  try {
+    const interaction = await serverAi.interactions.create(
+      {
+        model: 'models/genie-4',
+        api_version: 'v1beta',
+      },
+      { timeout_ms: 15_000 }
+    );
+
+    try {
+      const tokenResp = await serverAi.interactions.authTokens.create(
+        interaction.id,
+        { api_version: 'v1beta' },
+        { timeout_ms: 15_000 }
+      );
+
+      res.json({
+        interactionId: interaction.id,
+        authToken: tokenResp.auth_token,
+      });
+    } catch (tokenErr) {
+      await serverAi.interactions
+        .cancel(interaction.id, { api_version: 'v1beta' }, { timeout_ms: 10_000 })
+        .catch(() => {});
+      throw tokenErr;
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to create Genie 4 session.';
+    console.warn('[POST /api/genie-session] failed:', message);
+    res.status(502).json({ error: message });
+  }
+});
+
+// Best-effort server-side cancel when client aborts before completing WebRTC setup
+app.post('/api/genie-cancel', async (req, res) => {
+  const interactionId =
+    typeof req.body?.interactionId === 'string' ? req.body.interactionId.trim() : '';
+  if (!GEMINI_API_KEY || !interactionId) {
+    res.status(204).end();
+    return;
+  }
+  const serverAi = new GoogleGenAI({
+    apiKey: GEMINI_API_KEY,
+    apiVersion: 'v1beta',
+  });
+  await serverAi.interactions
+    .cancel(interactionId, { api_version: 'v1beta' }, { timeout_ms: 10_000 })
+    .catch(() => {});
+  res.status(204).end();
 });
 
 // Serve static frontend build in production

@@ -67,6 +67,7 @@ export class LiveSessionBridge {
         await this.connectWithModel(model);
         this.connectedModel = model;
         console.log(`[session ${this.sessionId}] Connected to Gemini Live model: ${model}`);
+        this.onSetupComplete(model);
         return;
       } catch (err) {
         lastError = err;
@@ -90,7 +91,17 @@ export class LiveSessionBridge {
   private connectWithModel(model: string): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       let settled = false;
+      let setupDone = false;
+      let sessionReady = false;
       let setupTimer: NodeJS.Timeout | null = null;
+
+      const tryResolve = () => {
+        if (!settled && setupDone && sessionReady) {
+          settled = true;
+          if (setupTimer) clearTimeout(setupTimer);
+          resolve();
+        }
+      };
 
       const ai = new GoogleGenAI({
         apiKey: this.apiKey,
@@ -152,11 +163,9 @@ export class LiveSessionBridge {
             onmessage: (message: LiveServerMessage) => {
               if (this.closed || !this.validator.isActive()) return;
 
-              if (message.setupComplete && !settled) {
-                settled = true;
-                if (setupTimer) clearTimeout(setupTimer);
-                resolve();
-                this.onSetupComplete(model);
+              if (message.setupComplete && !setupDone) {
+                setupDone = true;
+                tryResolve();
                 return;
               }
 
@@ -205,6 +214,8 @@ export class LiveSessionBridge {
             return;
           }
           this.session = session;
+          sessionReady = true;
+          tryResolve();
         })
         .catch((err) => {
           if (!settled) {
